@@ -28,6 +28,7 @@ import type {
   RevenueStatus,
   RevenueDataResponse,
   OverallObject,
+  RetentionResponse,
   AnalyticsParams as ServerAnalyticsParams,
 } from '~/api/api.server'
 
@@ -921,4 +922,36 @@ export function useOverallStatsProxy() {
   )
 
   return { fetchOverallStats }
+}
+
+export function useRetentionProxy() {
+  const [data, setData] = useState<RetentionResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
+
+  const fetchRetention = useCallback(
+    async (projectId: string, params: ClientAnalyticsParams = {}) => {
+      setIsLoading(true)
+      setError(null)
+
+      try {
+        const result = await postAnalytics<RetentionResponse>({
+          action: 'getRetention',
+          projectId,
+          params,
+        })
+        setData(result.data)
+        setError(result.error)
+        return result.data
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unknown error')
+        return null
+      } finally {
+        setIsLoading(false)
+      }
+    },
+    [],
+  )
+
+  return { fetchRetention, data, error, isLoading }
 }
