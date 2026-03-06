@@ -83,6 +83,7 @@ import {
 } from './utils/transformers'
 import { MAX_METRICS_IN_VIEW } from '../project/dto/create-project-view.dto'
 import { GetOverallStatsDto } from './dto/get-overall-stats.dto'
+import { GetRetentionDto } from './dto/get-retention.dto'
 import { GetHeartbeatStatsDto } from './dto/get-heartbeat-stats'
 import { LiveVisitorsDto } from './dto/live-visitors.dto'
 import { NoscriptDto } from './dto/noscript.dto'
@@ -751,6 +752,35 @@ export class AnalyticsController {
     const flow = await this.analyticsService.getUserFlow(params, filtersQuery)
 
     return { ...flow, appliedFilters: parsedFilters }
+  }
+
+  @Get('retention')
+  @Auth(true, true)
+  async getRetention(
+    @Query() data: GetRetentionDto,
+    @CurrentUserId() uid: string,
+    @Headers() headers: { 'x-password'?: string },
+  ) {
+    const { pid, period, from, to, timezone = DEFAULT_TIMEZONE } = data
+
+    await this.analyticsService.checkProjectAccess(
+      pid,
+      uid,
+      headers['x-password'],
+    )
+
+    this.logger.log(
+      `pid: ${pid}, period: ${period}`,
+      'GET /analytics/retention',
+    )
+
+    return this.analyticsService.getRetentionData(
+      pid,
+      period,
+      from,
+      to,
+      timezone,
+    )
   }
 
   @Get('birdseye')

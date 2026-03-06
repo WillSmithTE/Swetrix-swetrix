@@ -22,6 +22,7 @@ import {
   IdentificationCardIcon,
   UserListIcon,
   ToggleRightIcon,
+  ArrowCounterClockwiseIcon,
 } from '@phosphor-icons/react'
 import React, {
   useState,
@@ -92,6 +93,7 @@ import FunnelsView from '../tabs/Funnels/FunnelsView'
 import GoalsView from '../tabs/Goals/GoalsView'
 import PerformanceView from '../tabs/Performance/PerformanceView'
 import ProfilesView from '../tabs/Profiles/ProfilesView'
+import RetentionView from '../tabs/Retention/RetentionView'
 import SessionsView from '../tabs/Sessions/SessionsView'
 import TrafficView from '../tabs/Traffic/TrafficView'
 
@@ -184,6 +186,7 @@ interface RefreshTriggersContextType {
   trafficRefreshTrigger: number
   funnelsRefreshTrigger: number
   profilesRefreshTrigger: number
+  retentionRefreshTrigger: number
 }
 
 const defaultViewProjectContext: ViewProjectContextType = {
@@ -245,6 +248,7 @@ const defaultRefreshTriggersContext: RefreshTriggersContextType = {
   trafficRefreshTrigger: 0,
   funnelsRefreshTrigger: 0,
   profilesRefreshTrigger: 0,
+  retentionRefreshTrigger: 0,
 }
 
 export const ViewProjectContext = createContext<ViewProjectContextType>(
@@ -329,6 +333,7 @@ const ViewProjectContent = () => {
   const [trafficRefreshTrigger, setTrafficRefreshTrigger] = useState(0)
   const [funnelsRefreshTrigger, setFunnelsRefreshTrigger] = useState(0)
   const [profilesRefreshTrigger, setProfilesRefreshTrigger] = useState(0)
+  const [retentionRefreshTrigger, setRetentionRefreshTrigger] = useState(0)
   const [activeChartMetrics] = useState<
     Record<keyof typeof CHART_METRICS_MAPPING, boolean>
   >({
@@ -723,6 +728,11 @@ const ViewProjectContent = () => {
         icon: UserListIcon,
       },
       {
+        id: PROJECT_TABS.retention,
+        label: t('dashboard.retention'),
+        icon: ArrowCounterClockwiseIcon,
+      },
+      {
         id: PROJECT_TABS.errors,
         label: t('dashboard.errors'),
         icon: WarningIcon,
@@ -889,6 +899,11 @@ const ViewProjectContent = () => {
 
         if (activeTab === PROJECT_TABS.sessions) {
           setSessionsRefreshTrigger((prev) => prev + 1)
+          return
+        }
+
+        if (activeTab === PROJECT_TABS.retention) {
+          setRetentionRefreshTrigger((prev) => prev + 1)
           return
         }
 
@@ -1240,6 +1255,7 @@ const ViewProjectContent = () => {
       trafficRefreshTrigger,
       funnelsRefreshTrigger,
       profilesRefreshTrigger,
+      retentionRefreshTrigger,
     }),
     [
       captchaRefreshTrigger,
@@ -1252,6 +1268,7 @@ const ViewProjectContent = () => {
       trafficRefreshTrigger,
       funnelsRefreshTrigger,
       profilesRefreshTrigger,
+      retentionRefreshTrigger,
     ],
   )
 
@@ -1535,6 +1552,9 @@ const ViewProjectContent = () => {
                                 tnMapping={tnMapping}
                                 rotateXAxis={rotateXAxis}
                               />
+                            ) : null}
+                            {activeTab === PROJECT_TABS.retention ? (
+                              <RetentionView />
                             ) : null}
                             {activeTab === PROJECT_TABS.errors ? (
                               <ErrorsView />

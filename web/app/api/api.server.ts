@@ -847,6 +847,47 @@ export interface SessionsResponse {
   appliedFilters: AnalyticsFilter[]
 }
 
+export interface RetentionCohort {
+  cohort: string
+  visitors: number
+  periods: number[]
+}
+
+export interface RetentionResponse {
+  cohorts: RetentionCohort[]
+  granularity: 'day' | 'week' | 'month'
+}
+
+export async function getRetentionServer(
+  request: Request,
+  pid: string,
+  params: {
+    period?: string
+    from?: string
+    to?: string
+    timezone?: string
+    password?: string
+  },
+): Promise<ServerFetchResult<RetentionResponse>> {
+  const queryParams = new URLSearchParams()
+  queryParams.append('pid', pid)
+  if (params.period) queryParams.append('period', params.period)
+  if (params.from) queryParams.append('from', params.from)
+  if (params.to) queryParams.append('to', params.to)
+  if (params.timezone) queryParams.append('timezone', params.timezone)
+
+  const headers: Record<string, string> = {}
+  if (params.password) {
+    headers['x-password'] = params.password
+  }
+
+  return serverFetch<RetentionResponse>(
+    request,
+    `log/retention?${queryParams.toString()}`,
+    { headers },
+  )
+}
+
 export async function getSessionsServer(
   request: Request,
   pid: string,

@@ -1047,6 +1047,7 @@
     "profiles": "Profiles",
     "funnels": "Funnels",
     "sessions": "Sessions",
+    "retention": "Retention",
     "xOccurrences": "{{x}} occurrences",
     "errors": "Errors",
     "xPageviews": "{{x}} pageviews",
@@ -1534,6 +1535,10 @@
     "noSessionsTitle": "No sessions yet",
     "noSessionsContent": "No sessions have been recorded for the specified period, please try a different period.",
     "noSessionsFiltersDesc": "No sessions have been recorded for the specified period or applied filters, please try a different period or change the filters applied.",
+    "noRetentionTitle": "No retention data yet",
+    "noRetentionContent": "Not enough session data to compute retention cohorts for the specified period. Try a longer date range.",
+    "retentionCohort": "Cohort",
+    "retentionVisitors": "Visitors",
     "noCaptchaEv": "No events have been captured for the specified timeframe.\nIf you haven't set up CAPTCHA yet, you can check out our <url>Docs</url> to easily integrate it into your app.",
     "mapping": {
       "cc": "Country",

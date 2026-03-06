@@ -35,6 +35,7 @@ import {
   getRevenueStatusServer,
   getRevenueDataServer,
   getOverallStatsServer,
+  getRetentionServer,
   type AnalyticsParams,
   type AnalyticsFilter,
   type SessionsResponse,
@@ -65,6 +66,7 @@ import {
   type RevenueStatus,
   type RevenueDataResponse,
   type OverallObject,
+  type RetentionResponse,
 } from '~/api/api.server'
 import { getProjectPasswordCookie } from '~/utils/session.server'
 
@@ -120,6 +122,7 @@ interface ProxyRequest {
     | 'getRevenueStatus'
     | 'getRevenueData'
     | 'getOverallStats'
+    | 'getRetention'
   projectId: string
   pids?: string[]
   flagId?: string
@@ -833,6 +836,24 @@ export async function action({ request }: ActionFunctionArgs) {
           includeChart: true,
         })
         return data<ProxyResponse<Record<string, OverallObject>>>({
+          data: result.data,
+          error: result.error
+            ? Array.isArray(result.error)
+              ? result.error.join(', ')
+              : result.error
+            : null,
+        })
+      }
+
+      case 'getRetention': {
+        const result = await getRetentionServer(request, projectId, {
+          period: params.period || '4w',
+          from: formatDateForBackend(params.from),
+          to: formatDateForBackend(params.to),
+          timezone: params.timezone || 'UTC',
+          password: password || undefined,
+        })
+        return data<ProxyResponse<RetentionResponse>>({
           data: result.data,
           error: result.error
             ? Array.isArray(result.error)

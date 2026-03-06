@@ -90,6 +90,8 @@ import {
   PropertiesCHResponse,
   IPageProperty,
   ICustomEvent,
+  IRetentionCohort,
+  IRetentionResponse,
 } from './interfaces'
 import { ErrorDto } from './dto/error.dto'
 import { GetPagePropertyMetaDto } from './dto/get-page-property-meta.dto'
@@ -5721,5 +5723,147 @@ export class AnalyticsService {
       .then((resultSet) => resultSet.json())
 
     return data as object[]
+  }
+
+  async getRetentionData(
+    pid: string,
+    period: string,
+    from: string,
+    to: string,
+    timezone: string,
+  ): Promise<IRetentionResponse> {
+    const safeTimezone = this.getSafeTimezone(timezone)
+    const timeBucket = TimeBucketType.DAY
+    const { groupFromUTC, groupToUTC } = this.getGroupFromTo(
+      from,
+      to,
+      timeBucket,
+      period,
+      safeTimezone,
+      undefined,
+      false,
+    )
+
+    // Determine granularity based on the date range
+    const fromDate = dayjs.utc(groupFromUTC)
+    const toDate = dayjs.utc(groupToUTC)
+    const diffDays = toDate.diff(fromDate, 'day')
+
+    let granularity: 'day' | 'week' | 'month'
+    let truncFunc: string
+    let maxPeriods: number
+
+    if (diffDays <= 14) {
+      granularity = 'day'
+      truncFunc = "toStartOfDay(toTimeZone(firstSeen, 'UTC'))"
+      maxPeriods = Math.min(diffDays, 14)
+    } else if (diffDays <= 90) {
+      granularity = 'week'
+      truncFunc = "toStartOfWeek(toTimeZone(firstSeen, 'UTC'))"
+      maxPeriods = Math.min(Math.ceil(diffDays / 7), 12)
+    } else {
+      granularity = 'month'
+      truncFunc = "toStartOfMonth(toTimeZone(firstSeen, 'UTC'))"
+      maxPeriods = Math.min(Math.ceil(diffDays / 30), 12)
+    }
+
+    // Retention cohort query using the sessions table
+    // Groups users by the period of their first session, then checks
+    // in how many subsequent periods they returned.
+    const query = `
+      WITH
+        cohort_users AS (
+          SELECT
+            psid,
+            pid,
+            ${truncFunc} AS cohort_period,
+            min(firstSeen) AS first_visit
+          FROM sessions FINAL
+          WHERE pid = {pid:FixedString(12)}
+            AND firstSeen BETWEEN {groupFrom:String} AND {groupTo:String}
+          GROUP BY psid, pid, cohort_period
+        ),
+        all_sessions AS (
+          SELECT
+            psid,
+            pid,
+            firstSeen
+          FROM sessions FINAL
+          WHERE pid = {pid:FixedString(12)}
+            AND firstSeen >= {groupFrom:String}
+        ),
+        retention_data AS (
+          SELECT
+            cu.cohort_period,
+            ${granularity === 'day' ? "dateDiff('day', cu.cohort_period, toStartOfDay(toTimeZone(s.firstSeen, 'UTC')))" : granularity === 'week' ? "intDiv(dateDiff('day', cu.cohort_period, toStartOfWeek(toTimeZone(s.firstSeen, 'UTC'))), 7)" : "intDiv(dateDiff('day', cu.cohort_period, toStartOfMonth(toTimeZone(s.firstSeen, 'UTC'))), 30)"} AS period_offset,
+            count(DISTINCT cu.psid) AS retained_users
+          FROM cohort_users cu
+          INNER JOIN all_sessions s ON cu.psid = s.psid AND cu.pid = s.pid
+          WHERE ${granularity === 'day' ? "dateDiff('day', cu.cohort_period, toStartOfDay(toTimeZone(s.firstSeen, 'UTC')))" : granularity === 'week' ? "intDiv(dateDiff('day', cu.cohort_period, toStartOfWeek(toTimeZone(s.firstSeen, 'UTC'))), 7)" : "intDiv(dateDiff('day', cu.cohort_period, toStartOfMonth(toTimeZone(s.firstSeen, 'UTC'))), 30)"} >= 0
+            AND ${granularity === 'day' ? "dateDiff('day', cu.cohort_period, toStartOfDay(toTimeZone(s.firstSeen, 'UTC')))" : granularity === 'week' ? "intDiv(dateDiff('day', cu.cohort_period, toStartOfWeek(toTimeZone(s.firstSeen, 'UTC'))), 7)" : "intDiv(dateDiff('day', cu.cohort_period, toStartOfMonth(toTimeZone(s.firstSeen, 'UTC'))), 30)"} <= {maxPeriods:UInt32}
+          GROUP BY cu.cohort_period, period_offset
+        )
+      SELECT
+        formatDateTime(cohort_period, '%Y-%m-%d') AS cohort,
+        period_offset,
+        retained_users
+      FROM retention_data
+      ORDER BY cohort_period ASC, period_offset ASC
+    `
+
+    const { data } = await clickhouse
+      .query({
+        query,
+        query_params: {
+          pid,
+          groupFrom: groupFromUTC,
+          groupTo: groupToUTC,
+          maxPeriods,
+        },
+      })
+      .then((resultSet) =>
+        resultSet.json<{
+          cohort: string
+          period_offset: number
+          retained_users: number
+        }>(),
+      )
+
+    // Transform flat rows into cohort structure
+    const cohortMap = new Map<string, { visitors: number; periods: Map<number, number> }>()
+
+    for (const row of data) {
+      if (!cohortMap.has(row.cohort)) {
+        cohortMap.set(row.cohort, { visitors: 0, periods: new Map() })
+      }
+
+      const cohort = cohortMap.get(row.cohort)!
+
+      if (row.period_offset === 0) {
+        cohort.visitors = row.retained_users
+      }
+
+      cohort.periods.set(row.period_offset, row.retained_users)
+    }
+
+    const cohorts: IRetentionCohort[] = []
+    for (const [cohortDate, cohortData] of cohortMap) {
+      const periods: number[] = []
+      const visitors = cohortData.visitors || 0
+
+      for (let i = 0; i <= maxPeriods; i++) {
+        const retained = cohortData.periods.get(i) || 0
+        // Convert to percentage of original cohort size
+        periods.push(visitors > 0 ? _round((retained * 100) / visitors, 1) : 0)
+      }
+
+      cohorts.push({
+        cohort: cohortDate,
+        visitors,
+        periods,
+      })
+    }
+
+    return { cohorts, granularity }
   }
 }

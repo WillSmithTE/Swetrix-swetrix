@@ -195,4 +195,15 @@ export interface ICustomEvent {
   [key: string]: number
 }
 
+export interface IRetentionCohort {
+  cohort: string
+  visitors: number
+  periods: number[]
+}
+
+export interface IRetentionResponse {
+  cohorts: IRetentionCohort[]
+  granularity: 'day' | 'week' | 'month'
+}
+
 export type PerfMeasure = 'average' | 'median' | 'p95' | 'p75' | 'quantiles'
